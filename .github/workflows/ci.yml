@@ -1,0 +1,36 @@
+name: Config CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: config-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate YAML
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Parse YAML
+        run: |
+          ruby -e "require 'yaml'; YAML.safe_load(File.read('application.yml'), aliases: true)"
+
+      - name: Reject common secret material
+        run: |
+          if grep -Ein \
+            '(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|api[_-]?key:[[:space:]]*[^$<{[:space:]]|password:[[:space:]]*[^$<{[:space:]])' \
+            application.yml; then
+            echo 'Potential secret material detected in application.yml' >&2
+            exit 1
+          fi
